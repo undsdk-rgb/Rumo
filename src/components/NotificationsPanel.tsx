@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bell,
   BellOff,
+  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { PushPermissionState } from '../hooks/usePushNotifications';
 import type { PushPreferences } from '../types';
+import { downloadDailyReminderIcs } from '../utils/calendarReminder';
 
 interface NotificationsPanelProps {
   isIOS: boolean;
@@ -293,47 +295,69 @@ export function NotificationsPanel({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 py-3 sm:gap-4">
-            <div className="flex min-w-0 flex-1 items-center justify-between gap-3 sm:gap-4">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                  Lembrete diário de saídas manuais
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Preferência salva para lembrar de lançar Pix e dinheiro no fim do dia.
-                </p>
+          <div className="flex flex-col gap-3 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-3 sm:gap-4">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                    Lembrete diário para importar extrato Pix
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Lembra de baixar o extrato OFX/CSV e importar os Pix no fim do dia.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={preferences.dailyReminder}
+                  aria-label="Lembrete diário para importar extrato Pix"
+                  onClick={() => onUpdatePreferences({ dailyReminder: !preferences.dailyReminder })}
+                  className={`relative flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                    preferences.dailyReminder
+                      ? 'justify-end bg-emerald-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)] dark:bg-emerald-500'
+                      : 'glass-track justify-start'
+                  }`}
+                >
+                  <motion.span
+                    layout
+                    transition={{ type: 'spring', stiffness: 520, damping: 34 }}
+                    className="h-5 w-5 rounded-full bg-white shadow-sm"
+                  />
+                </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={preferences.dailyReminder}
-                aria-label="Lembrete diário de saídas manuais"
-                onClick={() => onUpdatePreferences({ dailyReminder: !preferences.dailyReminder })}
-                className={`relative flex h-7 w-12 shrink-0 items-center rounded-full p-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
-                  preferences.dailyReminder
-                    ? 'justify-end bg-emerald-600 shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)] dark:bg-emerald-500'
-                    : 'glass-track justify-start'
-                }`}
-              >
-                <motion.span
-                  layout
-                  transition={{ type: 'spring', stiffness: 520, damping: 34 }}
-                  className="h-5 w-5 rounded-full bg-white shadow-sm"
+
+              {preferences.dailyReminder && (
+                <input
+                  type="time"
+                  aria-label="Horário do lembrete diário"
+                  value={preferences.dailyReminderTime}
+                  onChange={(e) =>
+                    onUpdatePreferences({ dailyReminderTime: e.target.value })
+                  }
+                  className="glass-input h-10 rounded-full px-3.5 font-mono text-xs text-slate-900 tabular-nums dark:text-white"
                 />
-              </button>
+              )}
             </div>
 
-            {preferences.dailyReminder && (
-              <input
-                type="time"
-                aria-label="Horário do lembrete diário"
-                value={preferences.dailyReminderTime}
-                onChange={(e) =>
-                  onUpdatePreferences({ dailyReminderTime: e.target.value })
-                }
-                className="glass-input h-10 rounded-full px-3.5 font-mono text-xs text-slate-900 tabular-nums dark:text-white"
-              />
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                No iPhone, adicione ao Calendário para receber o alerta mesmo com o app fechado:
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadDailyReminderIcs(preferences.dailyReminderTime);
+                  onNotifyFeedback(
+                    'success',
+                    'Lembrete diário (.ics) baixado — abra para adicionar ao Calendário do iPhone.'
+                  );
+                }}
+                className="glass-control inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-white/60 dark:text-emerald-300 dark:hover:bg-white/10"
+              >
+                <CalendarPlus className="h-3.5 w-3.5" />
+                <span>Adicionar ao Calendário ({preferences.dailyReminderTime || '20:00'})</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

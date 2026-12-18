@@ -11,6 +11,7 @@ import {
   Search,
   Settings,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { CATEGORIES, CATEGORY_MAP } from '../constants/categories';
@@ -36,6 +37,7 @@ interface TransactionListProps {
   onRetry: () => void;
   onOpenSettings: () => void;
   onOpenNewExpense: () => void;
+  onOpenImportStatement?: () => void;
   onExportCsv: () => void;
 }
 
@@ -55,6 +57,7 @@ export function TransactionList({
   onRetry,
   onOpenSettings,
   onOpenNewExpense,
+  onOpenImportStatement,
   onExportCsv,
 }: TransactionListProps) {
   const hasFilters = searchQuery.trim().length > 0 || selectedCategory !== 'Todas';
@@ -115,17 +118,33 @@ export function TransactionList({
           )}
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.96 }}
-          onClick={onExportCsv}
-          disabled={loading || transactions.length === 0}
-          className="glass-control inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold text-slate-700 transition-all disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-slate-200"
-          title="Exportar transações visíveis em CSV"
-        >
-          <Download className="h-3.5 w-3.5" />
-          <span>Exportar CSV</span>
-        </motion.button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenImportStatement && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={onOpenImportStatement}
+              disabled={loading}
+              className="glass-control inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold text-emerald-700 transition-all disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-emerald-300"
+              title="Importar extrato bancário (.ofx ou .csv)"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Importar OFX/CSV</span>
+            </motion.button>
+          )}
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={onExportCsv}
+            disabled={loading || transactions.length === 0}
+            className="glass-control inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold text-slate-700 transition-all disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 dark:text-slate-200"
+            title="Exportar transações visíveis em CSV"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Exportar CSV</span>
+          </motion.button>
+        </div>
       </div>
 
       {/* Search & Icon-Only Category Filter Controls */}

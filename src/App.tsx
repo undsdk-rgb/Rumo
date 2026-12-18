@@ -7,6 +7,7 @@ import { CategoryChart } from './components/CategoryChart';
 import { Header, type SheetConnectionState } from './components/Header';
 import { LiquidGlassOptics } from './components/LiquidGlassOptics';
 import { ExpenseModal } from './components/ExpenseModal';
+import { ImportStatementModal } from './components/ImportStatementModal';
 import { LockScreen } from './components/LockScreen';
 import { SettingsView } from './components/SettingsView';
 import { SummaryCards } from './components/SummaryCards';
@@ -20,6 +21,7 @@ import { usePushNotifications } from './hooks/usePushNotifications';
 import { useSyncManager } from './hooks/useSyncManager';
 import {
   createTransaction,
+  createTransactionsBatch,
   updateTransaction,
   deleteTransaction,
   fetchBudgetRecommendation,
@@ -148,6 +150,7 @@ export default function App() {
   const [chartMode, setChartMode] = useState<ChartViewMode>('donut');
 
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
   const [lockConfig, setLockConfig] = useState<AppLockConfig>(DEFAULT_LOCK_CONFIG);
   const [isLocked, setIsLocked] = useState<boolean>(false);
@@ -869,6 +872,70 @@ export default function App() {
     }
   };
 
+  const handleImportTransactions = async (payloads: CreateTransactionPayload[]) => {
+    if (payloads.length === 0) return;
+
+    let importedItems: Transaction[] = [];
+    let skippedDuplicates = 0;
+    let queuedOffline = false;
+
+    if (!pwa.isOnline && backendStatus.mode === 'sheets') {
+      importedItems = payloads.map((p) => syncManager.enqueueCreate(p));
+      queuedOffline = true;
+    } else {
+      const res = await createTransactionsBatch(payloads, backendStatus.mode);
+      importedItems = res.created;
+      skippedDuplicates = res.skippedDuplicates;
+    }
+
+    const sameMonthItems = importedItems.filter(
+      (item) => item.data.slice(0, 7) === selectedMonth
+    );
+    const otherMonthCount = importedItems.length - sameMonthItems.length;
+
+    if (sameMonthItems.length > 0) {
+      const nextList = [...sameMonthItems, ...transactions].sort((a, b) =>
+        b.data.localeCompare(a.data)
+      );
+      setTransactions(nextList);
+
+      if (!queuedOffline && backendStatus.mode === 'sheets') {
+        syncManager.saveMonthSnapshot(selectedMonth, nextList, {
+          mode: backendStatus.mode,
+          spreadsheetName: backendStatus.spreadsheetName,
+        });
+        syncManager.requestSwRevalidation(selectedMonth);
+      }
+    } else if (!queuedOffline && importedItems.length > 0) {
+      await loadMonthData({ silent: true });
+    }
+
+    if (queuedOffline) {
+      showToast(
+        'info',
+        `${importedItems.length} lançamento(s) salvo(s) offline — serão enviados ao reconectar.`
+      );
+    } else if (importedItems.length === 0 && skippedDuplicates > 0) {
+      showToast(
+        'info',
+        `${skippedDuplicates} duplicado(s) já estavam salvos na planilha.`
+      );
+    } else {
+      const extraParts: string[] = [];
+      if (otherMonthCount > 0) {
+        extraParts.push(`${otherMonthCount} em outro(s) mês(es)`);
+      }
+      if (skippedDuplicates > 0) {
+        extraParts.push(`${skippedDuplicates} duplicado(s) ignorado(s)`);
+      }
+      const suffix = extraParts.length > 0 ? ` (${extraParts.join(', ')})` : '';
+      showToast(
+        'success',
+        `${importedItems.length} lançamento(s) importado(s)${suffix}.`
+      );
+    }
+  };
+
   const handleExportCsv = () => {
     if (filteredTransactions.length === 0) return;
     exportTransactionsToCsv(filteredTransactions, selectedMonth, selectedCategory);
@@ -1246,6 +1313,7 @@ export default function App() {
                   onRetry={() => void loadMonthData()}
                   onOpenSettings={() => handleSelectTab('configuracao')}
                   onOpenNewExpense={handleOpenNewModal}
+                  onOpenImportStatement={() => setImportModalOpen(true)}
                   onExportCsv={handleExportCsv}
                 />
               </motion.div>
@@ -1322,6 +1390,14 @@ export default function App() {
             setEditingTransaction(null);
           }}
           onSubmit={handleSaveTransaction}
+        />
+
+        {/* OFX / CSV Bank Statement Import Modal */}
+        <ImportStatementModal
+          isOpen={importModalOpen}
+          existingTransactions={transactions}
+          onClose={() => setImportModalOpen(false)}
+          onImportTransactions={handleImportTransactions}
         />
 
         {/* Biometric & PIN Security Lock Overlay */}

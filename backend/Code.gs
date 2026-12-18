@@ -1458,6 +1458,105 @@ function doPost(e) {
       return jsonResponse_({ status: 'error', message: 'Registro não encontrado na planilha.' });
     }
 
+    // 2a. Importação em lote (?action=batch_create) para extrato OFX/CSV
+    if (action === 'batch_create') {
+      const incomingItems = Array.isArray(body.items) ? body.items : [];
+      if (incomingItems.length === 0) {
+        return jsonResponse_({ status: 'error', message: 'Nenhum item enviado para importação em lote.' });
+      }
+
+      const existingRows = sheet.getLastRow() > 1 ? sheet.getDataRange().getValues() : [];
+      const existingKeys = {};
+      for (let r = 1; r < existingRows.length; r++) {
+        const rDate = formatRowDate_(existingRows[r][1]).slice(0, 10);
+        const rEstab = String(existingRows[r][2] || '').trim().toLowerCase();
+        const rVal = parseMonetaryValue_(existingRows[r][3]).toFixed(2);
+        const rMetodo = String(existingRows[r][5] || '').trim().toLowerCase();
+        if (rDate && rVal !== '0.00') {
+          existingKeys[rDate + '|' + rVal + '|' + rEstab] = true;
+          if (rMetodo === 'pix') {
+            existingKeys[rDate + '|' + rVal + '|__pix__'] = true;
+          }
+        }
+      }
+
+      const creds = getScriptCredentials_();
+      const shouldSyncNotion = Boolean(creds.notionToken && creds.notionDbId) && body.skipNotion !== true;
+      const nowFallback = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm");
+
+      const rowsToAppend = [];
+      const createdItems = [];
+      let skippedDuplicates = 0;
+
+      for (let idx = 0; idx < incomingItems.length; idx++) {
+        const rawItem = incomingItems[idx] || {};
+        const itemEstab = String(rawItem.estabelecimento || rawItem.merchant || '').trim();
+        const itemVal = parseMonetaryValue_(rawItem.valor !== undefined ? rawItem.valor : rawItem.amount);
+        if (!itemEstab || itemVal <= 0) continue;
+
+        const itemData = String(rawItem.data || rawItem.date || '').trim() || nowFallback;
+        const itemDay = itemData.slice(0, 10);
+        const itemValKey = itemVal.toFixed(2);
+        const itemEstabKey = itemEstab.toLowerCase();
+        const itemMetodo = String(rawItem.metodo || '').trim() || 'Pix';
+
+        const exactKey = itemDay + '|' + itemValKey + '|' + itemEstabKey;
+        const pixDayKey = itemDay + '|' + itemValKey + '|__pix__';
+        if (existingKeys[exactKey] || (itemMetodo.toLowerCase() === 'pix' && existingKeys[pixDayKey])) {
+          skippedDuplicates++;
+          continue;
+        }
+
+        const itemCat = resolveCategory_(rawItem.categoria || rawItem.category, itemEstab);
+        const itemId = Utilities.getUuid();
+        let itemNotionId = String(rawItem.notionId || '').trim();
+
+        if (!itemNotionId && shouldSyncNotion) {
+          const syncedId = syncToNotion_({
+            estabelecimento: itemEstab,
+            valor: itemVal,
+            categoria: itemCat,
+            metodo: itemMetodo,
+            data: itemData,
+          });
+          if (syncedId) {
+            itemNotionId = syncedId;
+          }
+          if (idx < incomingItems.length - 1) {
+            Utilities.sleep(350);
+          }
+        }
+
+        rowsToAppend.push([itemId, itemData, itemEstab, itemVal, itemCat, itemMetodo, itemNotionId || '']);
+        createdItems.push({
+          id: itemId,
+          data: itemData,
+          estabelecimento: itemEstab,
+          valor: itemVal,
+          categoria: itemCat,
+          metodo: itemMetodo,
+          notionId: itemNotionId || undefined,
+        });
+
+        existingKeys[exactKey] = true;
+        if (itemMetodo.toLowerCase() === 'pix') {
+          existingKeys[pixDayKey] = true;
+        }
+      }
+
+      if (rowsToAppend.length > 0) {
+        const startRow = sheet.getLastRow() + 1;
+        sheet.getRange(startRow, 1, rowsToAppend.length, EXPECTED_HEADERS.length).setValues(rowsToAppend);
+      }
+
+      return jsonResponse_({
+        status: 'ok',
+        createdCount: createdItems.length,
+        skippedDuplicates: skippedDuplicates,
+        data: createdItems,
+      });
+    }
+
     // 2b. Extração automática de Pix via texto bruto (Comprovante OCR ou Notificação SMS/E-mail do iOS)
     let pixMeta = null;
     const hasRawPixText = Boolean(body.texto_bruto || body.raw_text || body.texto);

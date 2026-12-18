@@ -618,6 +618,57 @@ export async function createTransaction(
   );
 }
 
+export async function createTransactionsBatch(
+  payloads: CreateTransactionPayload[],
+  mode?: BackendMode
+): Promise<{ created: Transaction[]; skippedDuplicates: number }> {
+  if (payloads.length === 0) {
+    return { created: [], skippedDuplicates: 0 };
+  }
+
+  // Se estiver no modo Google Sheets direto (Cloudflare Pages), tenta batch_create no Apps Script
+  const config = getAppsScriptConfig();
+  if (mode === 'sheets' && config.isConfigured) {
+    try {
+      const response = await fetch(config.scriptUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify({
+          action: 'batch_create',
+          token: config.token,
+          items: payloads,
+        }),
+        redirect: 'follow',
+      });
+
+      const json = (await response.json().catch(() => null)) as {
+        status?: 'ok' | 'error';
+        createdCount?: number;
+        skippedDuplicates?: number;
+        data?: Array<Record<string, unknown>>;
+      } | null;
+
+      if (response.ok && json?.status === 'ok' && Array.isArray(json.data)) {
+        return {
+          created: json.data.map((raw, idx) => parseRemoteTransaction(raw, idx)),
+          skippedDuplicates: Number(json.skippedDuplicates || 0),
+        };
+      }
+    } catch {
+      // Fallback para criação sequencial caso seja erro de rede ou versão antiga do Code.gs
+    }
+  }
+
+  const created: Transaction[] = [];
+  for (const payload of payloads) {
+    const tx = await createTransaction(payload, mode);
+    created.push(tx);
+  }
+  return { created, skippedDuplicates: 0 };
+}
+
 export async function updateTransaction(
   id: string,
   payload: CreateTransactionPayload,
