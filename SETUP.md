@@ -75,6 +75,49 @@ Adicione a ação **Obter Conteúdo de URL**:
 
 ---
 
+## 2.2. Automação de Pix no iPhone (Comprovante OCR + Notificações SMS/E-mail)
+
+O iOS não permite que o app Atalhos intercepte notificações push de apps de banco diretamente. Para contornar isso mantendo o lançamento com **1 toque** ou **100% automático**, o Rumo oferece um parser inteligente no backend (`action: "pix"`) compatível com **Nubank, Inter, Bradesco, Santander, Banco do Brasil, C6 Bank** e comprovantes genéricos.
+
+> **Importante após atualizar `Code.gs`**: Sempre que atualizar o código no Google Apps Script, clique em **Implantar > Gerenciar implantações > Editar > Nova versão > Implantar** para ativar o endpoint `action: "pix"`.
+
+### Fluxo A — Comprovante / Print com OCR (1 toque pelo Menu Compartilhar ou Botão de Ação)
+
+1. Abra o app **Atalhos** no iPhone e toque em **+** para criar um novo atalho (ex.: `Lançar Pix no Rumo`).
+2. Toque no ícone de informações (`i`) ou seta do título e ative **Mostrar no Menu Compartilhar**:
+   * Aceite **Imagens**, **PDFs** e **Texto**.
+   * *(Opcional)* Se quiser usar com o **Botão de Ação** ou **Toque Atrás** na tela de uma notificação/comprovante, adicione no início a ação **Tirar Captura de Tela** quando não houver entrada compartilhada.
+3. Adicione as ações abaixo:
+   * **Ação 1 — Extrair Texto da Imagem**: Aponte para a **Entrada do Atalho** (o iOS faz o OCR nativo offline na hora).
+   * **Ação 2 — Dicionário**: Crie as chaves abaixo:
+     * `token` : `SEU_API_TOKEN`
+     * `action` : `pix`
+     * `origem` : `comprovante`
+     * `texto_bruto` : Selecione o resultado de **Texto Extraído da Imagem**
+   * **Ação 3 — Obter Conteúdo de URL**:
+     * **URL**: Sua URL do App da Web do Google Apps Script
+     * **Método**: `POST`
+     * **Cabeçalhos**: `Content-Type` = `text/plain;charset=utf-8`
+     * **Corpo da Solicitação**: `Arquivo` ou `JSON` apontando para o **Dicionário**
+   * **Ação 4 — Obter Valor do Dicionário + Mostrar Notificação**:
+     * Leia a chave `summary` do **Conteúdo da URL** e passe para **Mostrar Notificação** (ex.: *"Pix de R$ 45,90 para Padaria Central (Alimentação)"*).
+
+### Fluxo B — Notificações Automáticas de SMS e E-mail (iOS 17+)
+
+Se o seu banco envia alerta de Pix por **SMS** ou **E-mail**, o iPhone pode rodar a automação sozinho em segundo plano:
+
+1. No app **Atalhos**, acesse a aba **Automação > +**.
+2. Escolha o gatilho **Mensagem** (filtrando por texto contendo `Pix`) ou **E-mail** (filtrando pelo remetente do seu banco ou assunto contendo `Pix`).
+3. Marque **Executar Imediatamente** (e desative *Notificar ao Executar*, se preferir silêncio total).
+4. Em **Nova Automação em Branco**, adicione:
+   * **Dicionário**: `token`, `action: "pix"`, `origem: "notificacao"`, `texto_bruto` = **Entrada do Atalho** (conteúdo da mensagem/e-mail).
+   * **Obter Conteúdo de URL**: `POST` para a URL do Apps Script com o Dicionário no corpo.
+
+> **Filtro automático de entradas**: Caso chegue um alerta ou comprovante de **Pix recebido**, o backend identifica automaticamente e retorna `ignored: true` sem registrar despesa na planilha nem no Notion.
+> **Dica**: Você pode testar textos reais de comprovantes e copiar sua URL/Token/JSON direto no app em **Ajustes > Push e iOS > Automação de Pix**.
+
+---
+
 ## 3. Deploy no Cloudflare Pages
 
 1. Envie este repositório para o seu **GitHub** (repositório privado ou público).

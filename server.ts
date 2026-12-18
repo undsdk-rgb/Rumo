@@ -13,6 +13,8 @@ import {
   deleteNotionTransaction,
   findNotionPageByMatch,
 } from './backend/notionService.js';
+import { parsePixText, type PixOrigin } from './src/utils/pixParser.js';
+import type { Category } from './src/types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -296,6 +298,69 @@ async function startServer() {
     }
   });
 
+  async function persistTransaction(payload: {
+    estabelecimento: string;
+    valor: number;
+    categoria: Category;
+    metodo: string;
+    data: string;
+  }) {
+    const cfg = getBackendConfig();
+    const notionCfg = getNotionConfig();
+
+    let createdNotion: any = null;
+    let createdSheets: any = null;
+
+    // 1. Write to Notion
+    if (notionCfg.configured) {
+      try {
+        createdNotion = await createNotionTransaction(payload);
+      } catch (err) {
+        console.error('Erro ao registrar no Notion:', err);
+      }
+    }
+
+    // 2. Write to Google Sheets (redundancy / 2-way mirror, skip Notion write in Apps Script)
+    if (cfg.configured) {
+      try {
+        const result = await callAppsScriptPost(cfg.scriptUrl, {
+          action: 'create',
+          token: cfg.token,
+          estabelecimento: payload.estabelecimento,
+          valor: payload.valor,
+          categoria: payload.categoria,
+          metodo: payload.metodo,
+          data: payload.data,
+          notionId: createdNotion?.id || undefined,
+          skipNotion: Boolean(createdNotion),
+        });
+        if (result && result.status !== 'error') {
+          createdSheets = result.data;
+        }
+      } catch (err) {
+        console.error('Erro ao registrar na planilha Google:', err);
+      }
+    }
+
+    const finalData = createdNotion || createdSheets || {
+      id: `local-${Date.now()}`,
+      estabelecimento: payload.estabelecimento,
+      valor: payload.valor,
+      categoria: payload.categoria,
+      metodo: payload.metodo,
+      data: payload.data || new Date().toISOString().slice(0, 16),
+      notionId: createdNotion?.id || undefined,
+    };
+
+    return {
+      finalData,
+      mirrored: {
+        notion: Boolean(createdNotion),
+        sheets: Boolean(createdSheets),
+      },
+    };
+  }
+
   // Create a new manual transaction (Bidirectional: writes to Notion AND Google Sheets)
   app.post('/api/transactions', async (req, res) => {
     const cfg = getBackendConfig();
@@ -318,64 +383,93 @@ async function startServer() {
       return;
     }
 
-    let createdNotion: any = null;
-    let createdSheets: any = null;
-
-    // 1. Write to Notion
-    if (notionCfg.configured) {
-      try {
-        createdNotion = await createNotionTransaction({
-          estabelecimento: String(estabelecimento).trim(),
-          valor: Number(valor),
-          categoria: categoria || 'Outros',
-          metodo: String(metodo || 'Pix'),
-          data: String(data || ''),
-        });
-      } catch (err) {
-        console.error('Erro ao registrar no Notion:', err);
-      }
-    }
-
-    // 2. Write to Google Sheets (redundancy / 2-way mirror, skip Notion write in Apps Script)
-    if (cfg.configured) {
-      try {
-        const result = await callAppsScriptPost(cfg.scriptUrl, {
-          action: 'create',
-          token: cfg.token,
-          estabelecimento: String(estabelecimento).trim(),
-          valor: Number(valor),
-          categoria: String(categoria || 'Outros'),
-          metodo: String(metodo || 'Pix'),
-          data: String(data || ''),
-          notionId: createdNotion?.id || undefined,
-          skipNotion: Boolean(createdNotion),
-        });
-        if (result && result.status !== 'error') {
-          createdSheets = result.data;
-        }
-      } catch (err) {
-        console.error('Erro ao registrar na planilha Google:', err);
-      }
-    }
-
-    const finalData = createdNotion || createdSheets || {
-      id: `local-${Date.now()}`,
-      estabelecimento,
+    const { finalData, mirrored } = await persistTransaction({
+      estabelecimento: String(estabelecimento).trim(),
       valor: Number(valor),
-      categoria: categoria || 'Outros',
-      metodo: metodo || 'Pix',
-      data: data || new Date().toISOString().slice(0, 16),
-      notionId: createdNotion?.id || undefined,
-    };
+      categoria: (categoria || 'Outros') as Category,
+      metodo: String(metodo || 'Pix'),
+      data: String(data || ''),
+    });
 
     res.status(201).json({
       status: 'ok',
       syncedAt: new Date().toISOString(),
       data: finalData,
-      mirrored: {
-        notion: Boolean(createdNotion),
-        sheets: Boolean(createdSheets),
-      },
+      mirrored,
+    });
+  });
+
+  // Parse and optionally persist a Pix receipt / notification text (iOS Shortcuts local endpoint)
+  app.post('/api/pix/parse', async (req, res) => {
+    const cfg = getBackendConfig();
+    const notionCfg = getNotionConfig();
+    const { texto_bruto, raw_text, texto, categoria, origem, dryRun } = req.body || {};
+    const rawText = String(texto_bruto ?? raw_text ?? texto ?? '').trim();
+
+    const parsed = parsePixText(rawText, {
+      categoria: categoria ? String(categoria) : undefined,
+      origem:
+        origem === 'comprovante' || origem === 'notificacao' || origem === 'desconhecido'
+          ? (origem as PixOrigin)
+          : undefined,
+    });
+
+    if (parsed.ignored) {
+      res.status(200).json({
+        status: 'ok',
+        ignored: true,
+        reason: parsed.reason,
+        message: parsed.message,
+        summary: parsed.summary,
+        parsed: { banco: parsed.banco, origem: parsed.origem },
+      });
+      return;
+    }
+
+    if (!parsed.ok) {
+      res.status(400).json({
+        status: 'error',
+        reason: parsed.reason,
+        error: parsed.message,
+        summary: parsed.summary,
+      });
+      return;
+    }
+
+    if (dryRun === true) {
+      res.status(200).json({
+        status: 'ok',
+        dryRun: true,
+        data: parsed,
+        summary: parsed.summary,
+      });
+      return;
+    }
+
+    if (!notionCfg.configured && !cfg.configured) {
+      res.status(503).json({
+        configured: false,
+        mode: 'demo',
+        error: 'Nenhum backend (Notion ou Google Sheets) configurado no ambiente.',
+      });
+      return;
+    }
+
+    const { finalData, mirrored } = await persistTransaction({
+      estabelecimento: parsed.estabelecimento,
+      valor: parsed.valor,
+      categoria: parsed.categoria,
+      metodo: 'Pix',
+      data: parsed.data,
+    });
+
+    res.status(201).json({
+      status: 'ok',
+      syncedAt: new Date().toISOString(),
+      data: finalData,
+      summary: parsed.summary,
+      parsed: { banco: parsed.banco, origem: parsed.origem },
+      mirrored,
     });
   });
 
@@ -412,7 +506,7 @@ async function startServer() {
           updatedNotion = await updateNotionTransaction(targetNotionId, {
             estabelecimento: String(estabelecimento).trim(),
             valor: Number(valor),
-            categoria: categoria || 'Outros',
+            categoria: (categoria || 'Outros') as Category,
             metodo: String(metodo || 'Pix'),
             data: String(data || ''),
           });
@@ -450,7 +544,7 @@ async function startServer() {
       id,
       estabelecimento,
       valor: Number(valor),
-      categoria: categoria || 'Outros',
+      categoria: (categoria || 'Outros') as Category,
       metodo: metodo || 'Pix',
       data: data || new Date().toISOString().slice(0, 16),
       notionId: targetNotionId || undefined,

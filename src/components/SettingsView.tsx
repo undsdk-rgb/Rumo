@@ -40,6 +40,7 @@ import type {
 import { parseMoneyInput } from '../utils/format';
 import { AnimatedMoney } from './AnimatedMoney';
 import { NotificationsPanel } from './NotificationsPanel';
+import { PixAutomationPanel } from './PixAutomationPanel';
 import { getAppsScriptConfig, setCustomAppsScriptConfig } from '../services/api';
 import {
   generateSalt,
@@ -608,6 +609,7 @@ export function SettingsView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2, ease: EASE_IOS }}
+            className="space-y-4"
           >
             <NotificationsPanel
               isIOS={isIOS}
@@ -627,6 +629,7 @@ export function SettingsView({
               onUnsubscribeWebPush={onUnsubscribeWebPush}
               onNotifyFeedback={onNotifyFeedback}
             />
+            <PixAutomationPanel onNotifyFeedback={onNotifyFeedback} />
           </motion.div>
         ) : (
           <motion.div

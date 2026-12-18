@@ -443,12 +443,22 @@ function parseMonetaryValue_(raw) {
 }
 
 /**
- * Normaliza e mapeia categorias do Apple Pay e palavras-chave
+ * Normaliza texto removendo acentos e convertendo para minúsculas.
+ */
+function normalizeText_(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Normaliza e mapeia categorias do Apple Pay / Pix e palavras-chave
  * para as 20 categorias do template Rumo.
  */
 function resolveCategory_(rawCategory, merchant) {
   const catInput = String(rawCategory || '').trim();
-  const merchantLower = String(merchant || '').toLowerCase();
+  const merchantLower = normalizeText_(merchant || '');
 
   // 1. Correspondência exata
   const exact = CATEGORIES.find(function (c) {
@@ -456,13 +466,10 @@ function resolveCategory_(rawCategory, merchant) {
   });
   if (exact) return exact;
 
-  const catLower = catInput
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+  const catLower = normalizeText_(catInput);
 
   // 2. Mapeamento por tipo / palavras-chave
-  if (catLower.includes('luz') || catLower.includes('agua') || catLower.includes('energia') || catLower.includes('enel') || catLower.includes('sabesp')) {
+  if (catLower.includes('luz') || catLower.includes('agua') || catLower.includes('energia') || catLower.includes('enel') || catLower.includes('sabesp') || catLower.includes('copasa') || catLower.includes('cemig')) {
     return 'Luz+Agua';
   }
   if (catLower.includes('internet') || catLower.includes('wifi') || catLower.includes('fibra') || catLower.includes('vivo') || catLower.includes('claro') || catLower.includes('tim')) {
@@ -471,10 +478,10 @@ function resolveCategory_(rawCategory, merchant) {
   if (catLower.includes('aluguel') || catLower.includes('condominio') || catLower.includes('imovel') || catLower.includes('moradia')) {
     return 'Aluguel';
   }
-  if (catLower.includes('combustivel') || catLower.includes('gasolina') || catLower.includes('etanol') || catLower.includes('posto') || catLower.includes('shell') || catLower.includes('ipiranga')) {
+  if (catLower.includes('combustivel') || catLower.includes('gasolina') || catLower.includes('etanol') || catLower.includes('posto') || catLower.includes('shell') || catLower.includes('ipiranga') || catLower.includes('petrobras')) {
     return 'Combustível';
   }
-  if (catLower.includes('remedio') || catLower.includes('farmacia') || catLower.includes('droga') || catLower.includes('saude') || catLower.includes('drogasil') || catLower.includes('raia')) {
+  if (catLower.includes('remedio') || catLower.includes('farmacia') || catLower.includes('droga') || catLower.includes('saude') || catLower.includes('drogasil') || catLower.includes('raia') || catLower.includes('dentista') || catLower.includes('clinica') || catLower.includes('consulta')) {
     return 'Remédio';
   }
   if (catLower.includes('academia') || catLower.includes('fitness') || catLower.includes('smart fit') || catLower.includes('gym')) {
@@ -488,31 +495,432 @@ function resolveCategory_(rawCategory, merchant) {
   if (catLower.includes('extra') || catLower.includes('freela') || catLower.includes('bico')) return 'Extra';
   if (catLower.includes('cartao') || catLower.includes('fatura') || catLower.includes('nubank') || catLower.includes('bradesco') || catLower.includes('itau')) return 'Cartão';
 
-  if (catLower.includes('food') || catLower.includes('restaurante') || catLower.includes('aliment') || catLower.includes('cafe') || catLower.includes('refeicao') || catLower.includes('ifood') || catLower.includes('mcdonald')) {
+  if (catLower.includes('food') || catLower.includes('restaurante') || catLower.includes('aliment') || catLower.includes('cafe') || catLower.includes('refeicao') || catLower.includes('ifood') || catLower.includes('mcdonald') || catLower.includes('padaria') || catLower.includes('marmita') || catLower.includes('lanche') || catLower.includes('pizzaria')) {
     return 'Alimentação';
   }
-  if (catLower.includes('grocer') || catLower.includes('mercad') || catLower.includes('supermercado') || catLower.includes('pao de acucar') || catLower.includes('carrefour') || catLower.includes('hortifruti')) {
+  if (catLower.includes('grocer') || catLower.includes('mercad') || catLower.includes('supermercado') || catLower.includes('pao de acucar') || catLower.includes('carrefour') || catLower.includes('hortifruti') || catLower.includes('acougue') || catLower.includes('feira')) {
     return 'Mercado';
   }
-  if (catLower.includes('transport') || catLower.includes('uber') || catLower.includes('99app') || catLower.includes('taxi') || catLower.includes('metro') || catLower.includes('onibus')) {
+  if (catLower.includes('transport') || catLower.includes('uber') || catLower.includes('99app') || catLower.includes('taxi') || catLower.includes('metro') || catLower.includes('onibus') || catLower.includes('estacionamento')) {
     return 'Transporte';
   }
-  if (catLower.includes('lazer') || catLower.includes('cinema') || catLower.includes('show') || catLower.includes('bar ') || catLower.includes('teatro') || catLower.includes('viagem')) {
+  if (catLower.includes('lazer') || catLower.includes('cinema') || catLower.includes('show') || catLower.includes('bar ') || catLower.includes('teatro') || catLower.includes('viagem') || catLower.includes('barbeiro') || catLower.includes('salao')) {
     return 'Lazer';
   }
-  if (catLower.includes('assinat') || catLower.includes('subscript') || catLower.includes('spotify') || catLower.includes('youtube') || catLower.includes('hbo') || catLower.includes('disney')) {
+  if (catLower.includes('assinat') || catLower.includes('subscript') || catLower.includes('spotify') || catLower.includes('youtube') || catLower.includes('hbo') || catLower.includes('disney') || catLower.includes('boleto')) {
     return 'Assinaturas';
   }
 
-  // 3. Heurísticas por estabelecimento
-  if (merchantLower.includes('posto') || merchantLower.includes('shell') || merchantLower.includes('ipiranga')) return 'Combustível';
-  if (merchantLower.includes('uber') || merchantLower.includes('99app') || merchantLower.includes('sem parar') || merchantLower.includes('veloe')) return 'Transporte';
-  if (merchantLower.includes('drogasil') || merchantLower.includes('droga raia') || merchantLower.includes('drogaria') || merchantLower.includes('farmacia')) return 'Remédio';
-  if (merchantLower.includes('smart fit') || merchantLower.includes('bluefit') || merchantLower.includes('academia')) return 'Academia';
-  if (merchantLower.includes('ifood') || merchantLower.includes('mcdonald') || merchantLower.includes('starbucks') || merchantLower.includes('padaria') || merchantLower.includes('burger')) return 'Alimentação';
-  if (merchantLower.includes('carrefour') || merchantLower.includes('pao de acucar') || merchantLower.includes('extra') || merchantLower.includes('assai') || merchantLower.includes('atacadao') || merchantLower.includes('supermercado')) return 'Mercado';
+  // 3. Heurísticas por estabelecimento / destinatário Pix
+  if (merchantLower.includes('enel') || merchantLower.includes('sabesp') || merchantLower.includes('copasa') || merchantLower.includes('cemig') || merchantLower.includes('luz') || merchantLower.includes('energia') || merchantLower.includes('agua')) return 'Luz+Agua';
+  if (merchantLower.includes('vivo') || merchantLower.includes('claro') || merchantLower.includes('tim') || merchantLower.includes('fibra') || merchantLower.includes('internet')) return 'Internet';
+  if (merchantLower.includes('aluguel') || merchantLower.includes('condominio') || merchantLower.includes('imovel')) return 'Aluguel';
+  if (merchantLower.includes('posto') || merchantLower.includes('shell') || merchantLower.includes('ipiranga') || merchantLower.includes('petrobras') || merchantLower.includes('gasolina')) return 'Combustível';
+  if (merchantLower.includes('uber') || merchantLower.includes('99app') || merchantLower.includes('99 pop') || merchantLower.includes('sem parar') || merchantLower.includes('veloe') || merchantLower.includes('estacionamento') || merchantLower.includes('taxi')) return 'Transporte';
+  if (merchantLower.includes('drogasil') || merchantLower.includes('droga raia') || merchantLower.includes('drogaria') || merchantLower.includes('farmacia') || merchantLower.includes('pague menos') || merchantLower.includes('dentista') || merchantLower.includes('clinica') || merchantLower.includes('consulta')) return 'Remédio';
+  if (merchantLower.includes('smart fit') || merchantLower.includes('bluefit') || merchantLower.includes('academia') || merchantLower.includes('fitness')) return 'Academia';
+  if (merchantLower.includes('ifood') || merchantLower.includes('mcdonald') || merchantLower.includes('starbucks') || merchantLower.includes('padaria') || merchantLower.includes('burger') || merchantLower.includes('restaurante') || merchantLower.includes('marmita') || merchantLower.includes('lanche') || merchantLower.includes('lanchonete') || merchantLower.includes('pizzaria') || merchantLower.includes('cafe') || merchantLower.includes('acai')) return 'Alimentação';
+  if (merchantLower.includes('carrefour') || merchantLower.includes('pao de acucar') || merchantLower.includes('extra') || merchantLower.includes('assai') || merchantLower.includes('atacadao') || merchantLower.includes('supermercado') || merchantLower.includes('mercado') || merchantLower.includes('hortifruti') || merchantLower.includes('acougue') || merchantLower.includes('feira')) return 'Mercado';
+  if (merchantLower.includes('barbeiro') || merchantLower.includes('salao') || merchantLower.includes('cinema') || merchantLower.includes('teatro') || merchantLower.includes('show')) return 'Lazer';
+  if (merchantLower.includes('netflix')) return 'Netflix';
+  if (merchantLower.includes('amazon prime') || merchantLower.includes('prime video')) return 'Amazon Prime';
+  if (merchantLower.includes('spotify') || merchantLower.includes('youtube') || merchantLower.includes('boleto')) return 'Assinaturas';
 
   return 'Geral';
+}
+
+/**
+ * Detecta se o texto corresponde a um Pix recebido (entrada) que deve ser ignorado.
+ * Cuidado para não confundir "Dados do recebedor" (presente em comprovantes de Pix enviados).
+ */
+function detectIncomingPix_(rawText) {
+  const norm = normalizeText_(rawText);
+  if (!norm.trim()) return false;
+
+  const incomingPhrases = [
+    'pix recebido',
+    'recebeu um pix',
+    'voce recebeu',
+    'transferencia recebida',
+    'credito pix',
+    'credito de pix',
+    'recebimento de pix',
+    'recebimento pix',
+    'te enviou um pix',
+    'enviou um pix para voce',
+    'pix de entrada',
+    'voce recebeu uma transferencia',
+    'novo pix na sua conta',
+    'entrada via pix',
+  ];
+
+  return incomingPhrases.some(function (phrase) {
+    return norm.includes(phrase);
+  });
+}
+
+function detectPixBank_(rawText) {
+  const norm = normalizeText_(rawText);
+  if (norm.includes('nubank') || norm.includes('nu pagamentos') || norm.includes('nu financeira')) return 'Nubank';
+  if (norm.includes('banco inter') || /\binter\b/.test(norm)) return 'Inter';
+  if (norm.includes('bradesco')) return 'Bradesco';
+  if (norm.includes('santander')) return 'Santander';
+  if (norm.includes('banco do brasil') || /\bbb\b/.test(norm)) return 'Banco do Brasil';
+  if (norm.includes('c6 bank') || norm.includes('c6bank') || /\bc6\b/.test(norm)) return 'C6 Bank';
+  return 'Outro';
+}
+
+function detectPixOrigin_(rawText) {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map(function (l) { return l.trim(); })
+    .filter(Boolean);
+  const norm = normalizeText_(rawText);
+
+  if (
+    lines.length >= 4 ||
+    norm.includes('comprovante') ||
+    norm.includes('dados do recebedor') ||
+    norm.includes('id da transacao') ||
+    norm.includes('autenticacao') ||
+    norm.includes('e2e') ||
+    norm.includes('codigo da operacao')
+  ) {
+    return 'comprovante';
+  }
+  return lines.length > 0 ? 'notificacao' : 'desconhecido';
+}
+
+function extractPixAmount_(rawText) {
+  const text = String(rawText || '');
+  if (!text.trim()) return 0;
+
+  const amountCapture = '([0-9]{1,3}(?:\\.[0-9]{3})*,[0-9]{2}|[0-9]+,[0-9]{2}|[0-9]+\\.[0-9]{2})';
+  const labeledRegex = new RegExp(
+    '(?:valor(?:\\s+da\\s+transfer[eê]ncia|\\s+do\\s+pix|\\s+pago)?|total|pix\\s+de|transferiu|enviou(?:\\s+um\\s+pix)?\\s+de|no\\s+valor\\s+de)\\s*[:\\-]?\\s*(?:\\r?\\n\\s*)?(?:R\\$|BRL)?\\s*' +
+      amountCapture,
+    'i'
+  );
+
+  const labeledMatch = text.match(labeledRegex);
+  if (labeledMatch && labeledMatch[1]) {
+    const val = parseMonetaryValue_(labeledMatch[1]);
+    if (val > 0) return val;
+  }
+
+  const currencyRegex = new RegExp('(?:R\\$|BRL)\\s*' + amountCapture, 'gi');
+  let m;
+  while ((m = currencyRegex.exec(text)) !== null) {
+    if (m[1]) {
+      const val = parseMonetaryValue_(m[1]);
+      if (val > 0) return val;
+    }
+  }
+
+  return 0;
+}
+
+function isPixNoiseLine_(line) {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return true;
+  if (/^[\d\s.\-/*•·,:;()]+$/.test(trimmed)) return true;
+  if (/[•*]{2,}/.test(trimmed)) return true;
+  if (/\d{3}\.\d{3}\.\d{3}-\d{2}/.test(trimmed)) return true;
+  if (/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/.test(trimmed)) return true;
+
+  const norm = normalizeText_(trimmed);
+  const noisePrefixes = [
+    'cpf',
+    'cnpj',
+    'instituicao',
+    'banco',
+    'agencia',
+    'conta',
+    'chave',
+    'tipo de conta',
+    'tipo de transferencia',
+    'ispb',
+    'identificador',
+    'id da transacao',
+    'codigo',
+    'autenticacao',
+    'data',
+    'hora',
+    'valor',
+    'r$',
+    'brl',
+    'dados do pagador',
+    'origem',
+    'pagador',
+    'quem pagou',
+    'descricao',
+    'mensagem',
+    'observacao',
+  ];
+
+  if (noisePrefixes.some(function (p) { return norm === p || norm.startsWith(p + ':') || norm.startsWith(p + ' '); })) {
+    return true;
+  }
+
+  const exactBanks = [
+    'nu pagamentos',
+    'nu pagamentos s.a.',
+    'nubank',
+    'banco inter',
+    'banco inter s.a.',
+    'inter',
+    'banco bradesco',
+    'bradesco',
+    'banco santander',
+    'santander',
+    'banco do brasil',
+    'c6 bank',
+    'banco c6',
+    'itau unibanco',
+    'itau',
+  ];
+  if (exactBanks.some(function (b) { return norm === b || norm.startsWith(b + ' s.a'); })) {
+    return true;
+  }
+
+  return false;
+}
+
+function cleanPixRecipientName_(raw) {
+  let cleaned = String(raw || '')
+    .replace(/^[\s:\-•*]+|[\s:\-•*,;]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (cleaned.endsWith('.') && !/\b(?:s\.a|ltda|cia)\.?$/i.test(cleaned)) {
+    cleaned = cleaned.replace(/\.+$/, '').trim();
+  }
+
+  if (!cleaned || isPixNoiseLine_(cleaned)) return '';
+  if (cleaned.length > 80) cleaned = cleaned.slice(0, 80).trim();
+
+  const letters = cleaned.replace(/[^A-Za-zÀ-ÿ]/g, '');
+  if (letters.length > 0 && letters === letters.toUpperCase()) {
+    const connectors = { de: true, da: true, do: true, dos: true, das: true, e: true };
+    cleaned = cleaned
+      .toLowerCase()
+      .split(' ')
+      .map(function (word, idx) {
+        if (word === 's.a.' || word === 's.a') return 'S.A.';
+        if (idx > 0 && connectors[word]) return word;
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      })
+      .join(' ');
+  }
+
+  return cleaned;
+}
+
+function extractPixRecipient_(rawText) {
+  const text = String(rawText || '');
+  if (!text.trim()) return 'Transferência Pix';
+
+  const lines = text
+    .split(/\r?\n/)
+    .map(function (l) { return l.trim(); })
+    .filter(Boolean);
+
+  const recipientHeaderRe =
+    /^(?:dados\s+d[eo]\s+(?:recebedor|destinatario|favorecido|beneficiario)|dados\s+de\s+quem\s+recebeu|quem\s+recebeu|destinatario|favorecido|recebedor|beneficiario|destino|para)\b\s*[:\-]?\s*(.*)$/i;
+
+  for (let i = 0; i < lines.length; i++) {
+    const normLine = normalizeText_(lines[i]);
+    if (!recipientHeaderRe.test(normLine)) continue;
+
+    const colonIdx = lines[i].indexOf(':');
+    if (colonIdx !== -1) {
+      const inlinePart = lines[i].slice(colonIdx + 1).trim();
+      const inlineClean = cleanPixRecipientName_(inlinePart);
+      if (inlineClean && normalizeText_(inlineClean) !== 'nome') {
+        return inlineClean;
+      }
+    }
+
+    for (let j = i + 1; j < Math.min(lines.length, i + 6); j++) {
+      const candidateLine = lines[j];
+      const normCand = normalizeText_(candidateLine);
+
+      if (normCand.startsWith('dados do pagador') || normCand.startsWith('quem pagou')) {
+        break;
+      }
+
+      if (/^nome(?:\s+completo)?\b/i.test(normCand)) {
+        const subColon = candidateLine.indexOf(':');
+        if (subColon !== -1) {
+          const inlineName = cleanPixRecipientName_(candidateLine.slice(subColon + 1));
+          if (inlineName) return inlineName;
+        }
+        if (j + 1 < lines.length) {
+          const nextName = cleanPixRecipientName_(lines[j + 1]);
+          if (nextName) return nextName;
+        }
+        continue;
+      }
+
+      const cleaned = cleanPixRecipientName_(candidateLine);
+      if (cleaned) return cleaned;
+    }
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const normCand = normalizeText_(lines[i]);
+    if (/^nome(?:\s+completo)?\s*[:\-]/i.test(normCand)) {
+      const colonIdx = lines[i].indexOf(':');
+      if (colonIdx !== -1) {
+        const candidate = cleanPixRecipientName_(lines[i].slice(colonIdx + 1));
+        if (candidate) return candidate;
+      }
+    }
+  }
+
+  const singleLinePatterns = [
+    /(?:transferiu|enviou(?:\s+um\s+pix)?|pix\s+enviado(?:\s+no\s+valor\s+de)?|pagamento\s+pix|transfer[eê]ncia\s+pix)[^\n]*?\bpara\s+([^\n;]+)/i,
+    /\bpara\s+([A-Za-zÀ-ÿ0-9][^\n;]{1,90})/i,
+  ];
+
+  for (let p = 0; p < singleLinePatterns.length; p++) {
+    const m = text.match(singleLinePatterns[p]);
+    if (m && m[1]) {
+      let segment = m[1]
+        .replace(/\b(?:no\s+valor\s+de|valor\s+de|de\s+R\$|em\s+\d{1,2}\/\d{1,2}|dia\s+\d{1,2}|[àa]s\s+\d{1,2}:\d{2}|via\s+pix|pelo\s+app|com\s+sucesso|cpf\b|cnpj\b|chave\b).*$/i, '')
+        .replace(/(?<!\bS\.A)(?<!\bLtda)\.\s+[A-ZÀ-Ÿ].*$/, '')
+        .trim();
+      segment = segment.replace(/,\s*(?:cpf|cnpj|chave|no\s+valor|em\s+\d|r\$).*$/i, '').trim();
+      const cleaned = cleanPixRecipientName_(segment);
+      if (cleaned) return cleaned;
+    }
+  }
+
+  return 'Transferência Pix';
+}
+
+function extractPixDate_(rawText) {
+  const text = String(rawText || '');
+  const now = new Date();
+  const tz = Session.getScriptTimeZone();
+  const fallbackHhMm = Utilities.formatDate(now, tz, 'HH:mm');
+
+  const isoMatch = text.match(/(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/);
+  if (isoMatch) {
+    const hhMm = isoMatch[4] && isoMatch[5] ? isoMatch[4] + ':' + isoMatch[5] : fallbackHhMm;
+    return isoMatch[1] + '-' + isoMatch[2] + '-' + isoMatch[3] + 'T' + hhMm;
+  }
+
+  const brMatch = text.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s*(?:[àa]s|-|,|\s)\s*(\d{1,2}):(\d{2})(?::\d{2})?)?/i);
+  if (brMatch) {
+    const day = brMatch[1].length === 1 ? '0' + brMatch[1] : brMatch[1];
+    const month = brMatch[2].length === 1 ? '0' + brMatch[2] : brMatch[2];
+    const year = brMatch[3].length === 2 ? '20' + brMatch[3] : brMatch[3];
+    const hh = brMatch[4] ? (brMatch[4].length === 1 ? '0' + brMatch[4] : brMatch[4]) : fallbackHhMm.slice(0, 2);
+    const mm = brMatch[5] ? (brMatch[5].length === 1 ? '0' + brMatch[5] : brMatch[5]) : fallbackHhMm.slice(3, 5);
+    return year + '-' + month + '-' + day + 'T' + hh + ':' + mm;
+  }
+
+  const ptMonths = {
+    jan: '01', janeiro: '01', fev: '02', fevereiro: '02', mar: '03', marco: '03',
+    abr: '04', abril: '04', mai: '05', maio: '05', jun: '06', junho: '06',
+    jul: '07', julho: '07', ago: '08', agosto: '08', set: '09', setembro: '09',
+    out: '10', outubro: '10', nov: '11', novembro: '11', dez: '12', dezembro: '12',
+  };
+  const norm = normalizeText_(text);
+  const ptMatch = norm.match(
+    /(\d{1,2})\s+(?:de\s+)?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\s+(?:de\s+)?(\d{4})(?:\s*(?:-|as|,|\s)\s*(\d{1,2}):(\d{2})(?::\d{2})?)?/i
+  );
+  if (ptMatch) {
+    const day = ptMatch[1].length === 1 ? '0' + ptMatch[1] : ptMatch[1];
+    const month = ptMonths[ptMatch[2].toLowerCase()] || '01';
+    const year = ptMatch[3];
+    const hh = ptMatch[4] ? (ptMatch[4].length === 1 ? '0' + ptMatch[4] : ptMatch[4]) : fallbackHhMm.slice(0, 2);
+    const mm = ptMatch[5] ? (ptMatch[5].length === 1 ? '0' + ptMatch[5] : ptMatch[5]) : fallbackHhMm.slice(3, 5);
+    return year + '-' + month + '-' + day + 'T' + hh + ':' + mm;
+  }
+
+  return Utilities.formatDate(now, tz, "yyyy-MM-dd'T'HH:mm");
+}
+
+function formatBrlValue_(num) {
+  return 'R$ ' + Number(num || 0).toFixed(2).replace('.', ',');
+}
+
+function parsePixText_(rawText, rawCategory, explicitOrigin) {
+  const text = String(rawText || '').trim();
+  const banco = detectPixBank_(text);
+  const origem = String(explicitOrigin || '').trim() || detectPixOrigin_(text);
+  const data = extractPixDate_(text);
+
+  if (!text) {
+    return {
+      ok: false,
+      ignored: false,
+      reason: 'texto_vazio',
+      message: 'Nenhum texto de comprovante ou notificação foi informado.',
+      banco: banco,
+      origem: origem,
+      data: data,
+      estabelecimento: '',
+      valor: 0,
+      categoria: 'Geral',
+      metodo: 'Pix',
+      summary: 'Nenhum texto de Pix recebido para processar.',
+    };
+  }
+
+  if (detectIncomingPix_(text)) {
+    return {
+      ok: true,
+      ignored: true,
+      reason: 'pix_recebido',
+      message: 'Pix recebido ignorado automaticamente.',
+      banco: banco,
+      origem: origem,
+      data: data,
+      estabelecimento: '',
+      valor: 0,
+      categoria: 'Geral',
+      metodo: 'Pix',
+      summary: 'Pix recebido ignorado automaticamente.',
+    };
+  }
+
+  const valor = extractPixAmount_(text);
+  if (valor <= 0) {
+    return {
+      ok: false,
+      ignored: false,
+      reason: 'valor_nao_encontrado',
+      message: 'Não foi possível identificar um valor monetário (R$) no texto.',
+      banco: banco,
+      origem: origem,
+      data: data,
+      estabelecimento: '',
+      valor: 0,
+      categoria: 'Geral',
+      metodo: 'Pix',
+      summary: 'Não foi possível identificar o valor do Pix.',
+    };
+  }
+
+  const estabelecimento = extractPixRecipient_(text);
+  const categoria = resolveCategory_(rawCategory || '', estabelecimento);
+  const summary = 'Pix de ' + formatBrlValue_(valor) + ' para ' + estabelecimento + ' (' + categoria + ')';
+
+  return {
+    ok: true,
+    ignored: false,
+    banco: banco,
+    origem: origem,
+    data: data,
+    estabelecimento: estabelecimento,
+    valor: valor,
+    categoria: categoria,
+    metodo: 'Pix',
+    summary: summary,
+  };
 }
 
 /**
@@ -1050,6 +1458,65 @@ function doPost(e) {
       return jsonResponse_({ status: 'error', message: 'Registro não encontrado na planilha.' });
     }
 
+    // 2b. Extração automática de Pix via texto bruto (Comprovante OCR ou Notificação SMS/E-mail do iOS)
+    let pixMeta = null;
+    const hasRawPixText = Boolean(body.texto_bruto || body.raw_text || body.texto);
+    if (action === 'pix' || action === 'pix_parse' || (action === 'create' && hasRawPixText)) {
+      const rawPixText = String(body.texto_bruto || body.raw_text || body.texto || '').trim();
+      const parsedPix = parsePixText_(
+        rawPixText,
+        body.categoria || body.categoria_ios || body.category,
+        body.origem
+      );
+
+      if (parsedPix.ignored) {
+        return jsonResponse_({
+          status: 'ok',
+          ignored: true,
+          reason: parsedPix.reason,
+          message: parsedPix.message,
+          summary: parsedPix.summary,
+          parsed: { banco: parsedPix.banco, origem: parsedPix.origem },
+        });
+      }
+
+      if (!parsedPix.ok) {
+        return jsonResponse_({
+          status: 'error',
+          reason: parsedPix.reason,
+          message: parsedPix.message,
+          summary: parsedPix.summary,
+        });
+      }
+
+      if (body.dryRun === true) {
+        return jsonResponse_({
+          status: 'ok',
+          dryRun: true,
+          data: {
+            data: parsedPix.data,
+            estabelecimento: parsedPix.estabelecimento,
+            valor: parsedPix.valor,
+            categoria: parsedPix.categoria,
+            metodo: 'Pix',
+          },
+          parsed: { banco: parsedPix.banco, origem: parsedPix.origem },
+          summary: parsedPix.summary,
+        });
+      }
+
+      body.estabelecimento = parsedPix.estabelecimento;
+      body.valor = parsedPix.valor;
+      body.data = String(body.data || body.date || '').trim() || parsedPix.data;
+      body.categoria = parsedPix.categoria;
+      body.metodo = 'Pix';
+      pixMeta = {
+        banco: parsedPix.banco,
+        origem: parsedPix.origem,
+        summary: parsedPix.summary,
+      };
+    }
+
     // Extração e normalização de dados comuns (criação e edição)
     const targetId = String(body.id || '').trim();
     const estabelecimento = String(
@@ -1200,6 +1667,9 @@ function doPost(e) {
             status: 'ok',
             duplicate: true,
             message: 'Transação idêntica já registrada nos últimos 2 minutos (ignorado).',
+            summary: pixMeta
+              ? 'Pix duplicado ignorado (' + formatBrlValue_(rValor) + ' para ' + rEstab + ').'
+              : undefined,
             data: {
               id: String(recentRows[r][0]),
               data: rDate,
@@ -1243,10 +1713,19 @@ function doPost(e) {
       notionId: notionId || undefined,
     };
 
-    return jsonResponse_({
+    const responsePayload = {
       status: 'ok',
       data: createdItem,
-    });
+    };
+    if (pixMeta) {
+      responsePayload.summary = pixMeta.summary;
+      responsePayload.parsed = {
+        banco: pixMeta.banco,
+        origem: pixMeta.origem,
+      };
+    }
+
+    return jsonResponse_(responsePayload);
   } catch (err) {
     return jsonResponse_({ status: 'error', message: String(err) });
   } finally {
